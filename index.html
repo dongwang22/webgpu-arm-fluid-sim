@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WebGPU Arm Fluid Sim · 水下抓取仿真</title>
+  <meta name="description" content="用三指 Panda 机械臂在水中抓取、搬运和搅动颗粒。WebGPU 实时计算三维自由液面流动与 DEM 颗粒的相互作用。" />
+  <meta name="author" content="Dong Wang" />
+  <link rel="stylesheet" href="./style.css?v=20261213links" />
+</head>
+<body>
+  <div id="app">
+    <!-- Main 3D WebGPU / WebGL2 Viewport -->
+    <div id="viewportWrap">
+      <canvas id="simCanvas"></canvas>
+
+      <!-- Top-Left Live HUD Overlay -->
+      <div id="hudTop">
+        <div class="hud-title-row">
+          <span class="hud-title">3-Finger Panda · 3D VOF-LBM 实时流固耦合仿真</span>
+          <span id="backendBadge" class="badge">Initializing...</span>
+        </div>
+        <div class="hud-metrics">
+          <div class="metric"><span class="m-label">帧率</span><span id="statFps" class="m-val cyan">-- FPS</span></div>
+          <div class="metric"><span class="m-label">LBM 网格</span><span id="statGrid" class="m-val">--</span></div>
+          <div class="metric"><span class="m-label">吞吐量</span><span id="statMlups" class="m-val green">-- MLUPS</span></div>
+          <div class="metric"><span class="m-label">GPU 耗时</span><span id="statGpuMs" class="m-val cyan">-- ms</span></div>
+          <div class="metric"><span class="m-label">水阻力 |F|</span><span id="statDrag" class="m-val red">0.00 N</span></div>
+          <div class="metric"><span class="m-label">阻尼延缓</span><span id="statLag" class="m-val yellow">0 mm · 0%</span></div>
+          <div class="metric"><span class="m-label">指尖底距</span><span id="statClr" class="m-val">-- mm</span></div>
+          <span id="statGrasp" class="pill pill-idle">空手移动中</span>
+        </div>
+      </div>
+
+      <!-- Bottom-Left Quick Controls Bar -->
+      <div id="hudBottom">
+        <span class="key-hint"><kbd>鼠标移动</kbd> 控制机械臂 XY</span>
+        <span class="key-hint"><kbd>滚轮</kbd> / <kbd>W</kbd><kbd>S</kbd> 升降 Z</span>
+        <span class="key-hint"><kbd>Space</kbd> 按住抓取 · <kbd>G</kbd> 锁定抓取</span>
+        <span class="key-hint"><kbd>Q</kbd><kbd>E</kbd> 旋转手腕</span>
+        <span class="key-hint"><kbd>右键拖动</kbd> 旋转视角 · <kbd>Shift+滚轮</kbd> 缩放</span>
+      </div>
+    </div>
+
+    <!-- Right-Side Interactive Control Panel -->
+    <aside id="panel">
+      <nav class="project-links" aria-label="项目链接">
+        <a href="https://dongwang22.github.io/" target="_blank" rel="noopener noreferrer">Dong Wang · 个人主页 <span aria-hidden="true">↗</span></a>
+        <a href="https://github.com/dongwang22/webgpu-arm-fluid-sim" target="_blank" rel="noopener noreferrer">GitHub 源码 <span aria-hidden="true">↗</span></a>
+      </nav>
+      <div class="panel-section">
+        <div class="sec-head">
+          <span>机械臂 & 抓取控制</span>
+          <div class="cam-btns">
+            <button id="camIso" class="mini-btn" title="透视视角 (1)">透视</button>
+            <button id="camTop" class="mini-btn" title="俯视视角 (2)">俯视</button>
+            <button id="camFront" class="mini-btn" title="正视视角 (3)">正视</button>
+          </div>
+        </div>
+
+        <label class="toggle-row">
+          <input type="checkbox" id="chkMouseFollow" checked />
+          <span>鼠标直接悬停跟随（取消则改为左键拖拽）</span>
+        </label>
+
+        <div class="slider-row">
+          <div class="sl-label"><span>抓手高度 Z (滚轮 / W·S)</span><span id="valZ" class="sl-val">160 mm</span></div>
+          <input type="range" id="sliderZ" min="45" max="420" step="1" value="160" />
+        </div>
+
+        <div class="slider-row">
+          <div class="sl-label"><span>水阻跟随延缓力度 (DEM→机械臂)</span><span id="valWaterLag" class="sl-val">1.00×</span></div>
+          <input type="range" id="sliderWaterLag" min="0.0" max="2.5" step="0.05" value="1.0" />
+        </div>
+
+        <div class="btn-grid">
+          <button id="btnGrasp" class="act-btn primary">闭合抓取 (Space / G)</button>
+          <button id="btnAutoStir" class="act-btn">单向自动搅拌演示 (T)</button>
+          <button id="btnSpin" class="act-btn">法兰/手腕: 默认锁定 (R)</button>
+          <button id="btnReset" class="act-btn warn">重置颗粒与水面 (X)</button>
+        </div>
+      </div>
+
+      <!-- DEM Contact Mechanics: Elasticity, Stiffness & Friction Coefficients -->
+      <div class="panel-section">
+        <div class="sec-head">
+          <span>DEM 接触力学（弹性 & 摩擦系数）</span>
+          <span id="demPresetTag" class="total-tag">标准湿润</span>
+        </div>
+
+        <div class="preset-row">
+          <button id="demPreStd" type="button" class="mini-btn active">标准湿润</button>
+          <button id="demPreGlass" type="button" class="mini-btn">高弹玻璃</button>
+          <button id="demPreRubber" type="button" class="mini-btn">高摩橡胶</button>
+          <button id="demPreIce" type="button" class="mini-btn">超滑冰球</button>
+        </div>
+
+        <div class="slider-row">
+          <div class="sl-label"><span>法向弹性恢复系数 e (碰撞回弹)</span><span id="valDemRest" class="sl-val">0.25</span></div>
+          <input type="range" id="sliderDemRest" min="0.00" max="0.92" step="0.01" value="0.25" />
+        </div>
+        <div class="slider-row">
+          <div class="sl-label"><span>法向接触刚度 k_n (软胶↔硬刚体)</span><span id="valDemStiff" class="sl-val">1.00×</span></div>
+          <input type="range" id="sliderDemStiff" min="0.25" max="2.50" step="0.05" value="1.00" />
+        </div>
+        <div class="slider-row">
+          <div class="sl-label"><span>颗粒间滑动摩擦系数 μ_p</span><span id="valDemMuP" class="sl-val">0.28</span></div>
+          <input type="range" id="sliderDemMuP" min="0.00" max="1.00" step="0.01" value="0.28" />
+        </div>
+        <div class="slider-row">
+          <div class="sl-label"><span>池壁 / 抓手滑动摩擦系数 μ_w</span><span id="valDemMuW" class="sl-val">0.35</span></div>
+          <input type="range" id="sliderDemMuW" min="0.00" max="1.00" step="0.01" value="0.35" />
+        </div>
+        <div class="slider-row">
+          <div class="sl-label"><span>池底 / 接触滚动摩擦系数 μ_r</span><span id="valDemMuR" class="sl-val">0.06</span></div>
+          <input type="range" id="sliderDemMuR" min="0.00" max="0.45" step="0.01" value="0.06" />
+        </div>
+      </div>
+
+      <!-- 3 Customizable Particle Species -->
+      <div class="panel-section">
+        <div class="sec-head">
+          <span>3 种颗粒参数（实时生效）</span>
+          <span id="totalParticles" class="total-tag">56 颗</span>
+        </div>
+
+        <div class="preset-row">
+          <button id="preDefault" class="mini-btn">默认分层</button>
+          <button id="preBigRed" class="mini-btn">单颗大红球</button>
+          <button id="preSwarm" class="mini-btn">160 颗漩涡</button>
+        </div>
+
+        <!-- Species 0: Yellow -->
+        <div class="species-card sp-yellow">
+          <div class="sp-title"><span class="dot dot-y"></span>颗粒 1（黄 · 轻质）</div>
+          <div class="slider-row">
+            <div class="sl-label"><span>数量</span><span id="sp0_cnt_val" class="sl-val">24 颗</span></div>
+            <input type="range" id="sp0_cnt" min="0" max="120" step="1" value="24" />
+          </div>
+          <div class="slider-row">
+            <div class="sl-label"><span>密度 ρ</span><span id="sp0_rho_val" class="sl-val">0.62 g/cm³</span></div>
+            <input type="range" id="sp0_rho" min="0.20" max="4.00" step="0.02" value="0.62" />
+          </div>
+          <div class="slider-row">
+            <div class="sl-label"><span>直径</span><span id="sp0_dia_val" class="sl-val">32 mm</span></div>
+            <input type="range" id="sp0_dia" min="16" max="76" step="2" value="32" />
+          </div>
+        </div>
+
+        <!-- Species 1: Green -->
+        <div class="species-card sp-green">
+          <div class="sp-title"><span class="dot dot-g"></span>颗粒 2（绿 · 中质）</div>
+          <div class="slider-row">
+            <div class="sl-label"><span>数量</span><span id="sp1_cnt_val" class="sl-val">24 颗</span></div>
+            <input type="range" id="sp1_cnt" min="0" max="120" step="1" value="24" />
+          </div>
+          <div class="slider-row">
+            <div class="sl-label"><span>密度 ρ</span><span id="sp1_rho_val" class="sl-val">0.98 g/cm³</span></div>
+            <input type="range" id="sp1_rho" min="0.20" max="4.00" step="0.02" value="0.98" />
+          </div>
+          <div class="slider-row">
+            <div class="sl-label"><span>直径</span><span id="sp1_dia_val" class="sl-val">32 mm</span></div>
+            <input type="range" id="sp1_dia" min="16" max="76" step="2" value="32" />
+          </div>
+        </div>
+
+        <!-- Species 2: Red -->
+        <div class="species-card sp-red">
+          <div class="sp-title"><span class="dot dot-r"></span>颗粒 3（红 · 重质）</div>
+          <div class="slider-row">
+            <div class="sl-label"><span>数量</span><span id="sp2_cnt_val" class="sl-val">8 颗</span></div>
+            <input type="range" id="sp2_cnt" min="0" max="120" step="1" value="8" />
+          </div>
+          <div class="slider-row">
+            <div class="sl-label"><span>密度 ρ</span><span id="sp2_rho_val" class="sl-val">1.85 g/cm³</span></div>
+            <input type="range" id="sp2_rho" min="0.20" max="4.00" step="0.02" value="1.85" />
+          </div>
+          <div class="slider-row">
+            <div class="sl-label"><span>直径</span><span id="sp2_dia_val" class="sl-val">52 mm</span></div>
+            <input type="range" id="sp2_dia" min="16" max="80" step="2" value="52" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Fluid & Live Telemetry Sparkline -->
+      <div class="panel-section">
+        <div class="sec-head">
+          <span>3D VOF-LBM 网格 & 流体参数</span>
+          <span id="lbmInfoTag" class="total-tag">150×150×150</span>
+        </div>
+        <div id="lbmGridRow" class="grid-btn-row">
+          <button type="button" class="mini-btn grid-btn" data-nx="64" data-nz="0">64</button>
+          <button type="button" class="mini-btn grid-btn" data-nx="80" data-nz="0">80</button>
+          <button type="button" class="mini-btn grid-btn" data-nx="96" data-nz="0">96</button>
+          <button type="button" class="mini-btn grid-btn" data-nx="128" data-nz="0">128</button>
+          <button type="button" class="mini-btn grid-btn active" data-nx="150" data-nz="150">150³</button>
+        </div>
+        <div id="lbmMetaText" class="lbm-meta">337.5万网格 · dx=4.3mm · FP16 加速</div>
+        <div class="slider-row">
+          <div class="sl-label"><span>每帧 LBM 子步数</span><span id="valSubsteps" class="sl-val">4 步/帧</span></div>
+          <input type="range" id="sliderSubsteps" min="1" max="12" step="1" value="4" />
+        </div>
+        <div class="slider-row">
+          <div class="sl-label"><span>初始水深</span><span id="valWaterLevel" class="sl-val">225 mm</span></div>
+          <input type="range" id="sliderWaterLevel" min="100" max="340" step="5" value="225" />
+        </div>
+        <div class="slider-row">
+          <div class="sl-label"><span>流体粘性 (LBM ν)</span><span id="valViscosity" class="sl-val">0.16</span></div>
+          <input type="range" id="sliderViscosity" min="0.02" max="0.80" step="0.02" value="0.16" />
+        </div>
+        <div class="slider-row">
+          <div class="sl-label"><span>界面张力 σ (Young-Laplace)</span><span id="valSurfaceTension" class="sl-val">0.072 N/m</span></div>
+          <input type="range" id="sliderSurfaceTension" min="0.000" max="0.200" step="0.002" value="0.072" />
+        </div>
+        <div class="slider-row">
+          <div class="sl-label"><span>润湿接触角 θ (亲水↔疏水)</span><span id="valContactAngle" class="sl-val">85° (微亲水)</span></div>
+          <input type="range" id="sliderContactAngle" min="15" max="160" step="1" value="85" />
+        </div>
+        <div class="slider-row">
+          <div class="sl-label"><span>搅动动量耦合增益</span><span id="valSwirl" class="sl-val">1.0×</span></div>
+          <input type="range" id="sliderSwirl" min="0.4" max="1.8" step="0.1" value="1.0" />
+        </div>
+        <div class="spark-wrap">
+          <canvas id="sparkCanvas" width="290" height="54"></canvas>
+          <div class="spark-legend">
+            <span><i style="background:#ff5c48"></i>水阻力 |F_hydro| (N)</span>
+            <span><i style="background:#38d8f8"></i>指尖底距 (mm)</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script type="module" src="./src/main.js?v=20261213dem"></script>
+</body>
+</html>

@@ -1,0 +1,222 @@
+{
+  "nVerts": 367758,
+  "nIndices": 379686,
+  "parts": [
+    {
+      "link": 0,
+      "material": "off_white",
+      "rgba": [
+        0.901961,
+        0.921569,
+        0.929412,
+        1.0
+      ],
+      "firstIndex": 0,
+      "indexCount": 17835
+    },
+    {
+      "link": 0,
+      "material": "black",
+      "rgba": [
+        0.25,
+        0.25,
+        0.25,
+        1.0
+      ],
+      "firstIndex": 17835,
+      "indexCount": 3303
+    },
+    {
+      "link": 0,
+      "material": "white",
+      "rgba": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "firstIndex": 21138,
+      "indexCount": 40203
+    },
+    {
+      "link": 1,
+      "material": "white",
+      "rgba": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "firstIndex": 61341,
+      "indexCount": 37548
+    },
+    {
+      "link": 2,
+      "material": "white",
+      "rgba": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "firstIndex": 98889,
+      "indexCount": 38148
+    },
+    {
+      "link": 3,
+      "material": "white",
+      "rgba": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "firstIndex": 137037,
+      "indexCount": 37278
+    },
+    {
+      "link": 3,
+      "material": "black",
+      "rgba": [
+        0.25,
+        0.25,
+        0.25,
+        1.0
+      ],
+      "firstIndex": 174315,
+      "indexCount": 5421
+    },
+    {
+      "link": 4,
+      "material": "white",
+      "rgba": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "firstIndex": 179736,
+      "indexCount": 38481
+    },
+    {
+      "link": 4,
+      "material": "black",
+      "rgba": [
+        0.25,
+        0.25,
+        0.25,
+        1.0
+      ],
+      "firstIndex": 218217,
+      "indexCount": 5382
+    },
+    {
+      "link": 5,
+      "material": "black",
+      "rgba": [
+        0.25,
+        0.25,
+        0.25,
+        1.0
+      ],
+      "firstIndex": 223599,
+      "indexCount": 9759
+    },
+    {
+      "link": 5,
+      "material": "white",
+      "rgba": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "firstIndex": 233358,
+      "indexCount": 45222
+    },
+    {
+      "link": 6,
+      "material": "off_white",
+      "rgba": [
+        0.901961,
+        0.921569,
+        0.929412,
+        1.0
+      ],
+      "firstIndex": 278580,
+      "indexCount": 2238
+    },
+    {
+      "link": 6,
+      "material": "white",
+      "rgba": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "firstIndex": 280818,
+      "indexCount": 44397
+    },
+    {
+      "link": 6,
+      "material": "black",
+      "rgba": [
+        0.25,
+        0.25,
+        0.25,
+        1.0
+      ],
+      "firstIndex": 325215,
+      "indexCount": 18009
+    },
+    {
+      "link": 6,
+      "material": "light_blue",
+      "rgba": [
+        0.039216,
+        0.541176,
+        0.780392,
+        1.0
+      ],
+      "firstIndex": 343224,
+      "indexCount": 168
+    },
+    {
+      "link": 6,
+      "material": "green",
+      "rgba": [
+        0.0,
+        1.0,
+        0.0,
+        1.0
+      ],
+      "firstIndex": 343392,
+      "indexCount": 48
+    },
+    {
+      "link": 7,
+      "material": "white",
+      "rgba": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "firstIndex": 343440,
+      "indexCount": 25854
+    },
+    {
+      "link": 7,
+      "material": "black",
+      "rgba": [
+        0.25,
+        0.25,
+        0.25,
+        1.0
+      ],
+      "firstIndex": 369294,
+      "indexCount": 10392
+    }
+  ]
+}
